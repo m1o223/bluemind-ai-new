@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { env } from "../../config/env.js";
@@ -105,16 +105,12 @@ export async function saveImageBuffer({ userId, buffer, mimeType, originalName =
   const folder = path.join(kind, userId.toString(), monthFolder());
   const fileName = `${randomUUID()}-${safeName(originalName)}.${validation.extension}`;
   const relativePath = path.join(folder, fileName);
-  const absolutePath = path.join(getStorageRoot(), relativePath);
-
-  await mkdir(path.dirname(absolutePath), { recursive: true });
-  await writeFile(absolutePath, buffer, { flag: "wx" });
 
   return {
     ...validation,
     fileName,
     relativePath,
-    absolutePath,
+    data: buffer,
     extension: validation.extension
   };
 }
@@ -132,6 +128,10 @@ export function getImageAbsolutePath(relativePath) {
 }
 
 export async function readImageBuffer(asset) {
+  if (asset.data && Buffer.isBuffer(asset.data)) {
+    return asset.data;
+  }
+
   return readFile(getImageAbsolutePath(asset.relativePath));
 }
 

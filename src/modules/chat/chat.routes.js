@@ -38,7 +38,6 @@ function logChatRequest(req, _res, next) {
     chatFlow: "request_received",
     path: req.originalUrl,
     userId: req.user?._id?.toString(),
-    body: req.body,
     bodyKeys: Object.keys(req.body || {}),
     contentType: req.headers["content-type"],
     hasMessage: Boolean(req.body?.message),

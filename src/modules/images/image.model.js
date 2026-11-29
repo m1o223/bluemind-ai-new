@@ -38,6 +38,13 @@ const imageAssetSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // Render's local filesystem is ephemeral. Keep the original bytes in the
+  // existing MongoDB-backed asset so a restart/deploy does not orphan chat
+  // attachments. The field is never included in metadata responses.
+  data: {
+    type: Buffer,
+    select: false
+  },
   mimeType: {
     type: String,
     required: true

@@ -1,5 +1,5 @@
 import { generateJson, generateReply, streamReply } from "../ai/ai.service.js";
-import { analyzeImagesForMemory, resolveChatImages } from "../images/image.service.js";
+import { analyzeImagesForMemory, linkResolvedChatImages, resolveChatImages } from "../images/image.service.js";
 import { buildChatContext } from "../memory/context-builder.service.js";
 import { processConversationMemory } from "../memory/memory-intelligence.service.js";
 import { processLearningProfileUpdate } from "../learning-profile/learningProfile.service.js";
@@ -28,11 +28,15 @@ import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 
 function buildMessageResponse(message) {
+  const attachments = Array.isArray(message.metadata?.attachments)
+    ? message.metadata.attachments
+    : [];
   return {
     id: message._id.toString(),
     role: message.role,
     content: message.content,
     metadata: message.metadata,
+    ...(attachments.length ? { attachments } : {}),
     createdAt: message.createdAt
   };
 }
@@ -328,11 +332,23 @@ function buildUserMessageContent(message, images, metadata) {
 function buildAttachmentMetadata(images) {
   return images.map((image) => ({
     id: image.response.id,
+    name: image.response.originalName,
     kind: image.response.kind,
     mimeType: image.response.mimeType,
+    sizeBytes: image.response.sizeBytes,
+    width: image.response.width,
+    height: image.response.height,
     url: image.response.url,
     analysis: image.response.analysis?.description ? image.response.analysis : undefined
   }));
+}
+
+function findExistingClientMessage(conversation, clientMessageId) {
+  if (!clientMessageId) return null;
+
+  return conversation.messages.findLast((item) =>
+    item.role === "user" && item.metadata?.clientMessageId === clientMessageId
+  );
 }
 
 export function attachImagesToLatestUserMessage(messages, images, fallbackText) {
@@ -580,18 +596,30 @@ export async function createChatReply({ userId, conversationId, privateSpaceId, 
   const userMessageContent = buildUserMessageContent(message, images, metadata);
   const selectedAiMode = normalizeResponseMode(metadata, mode || user?.preferences?.aiMode);
 
-  await appendMessage(conversation, {
-    role: "user",
-    content: userMessageContent,
-    metadata: {
-      ...(metadata || {}),
-      hiddenFromChat: hiddenSearchHandoff || undefined,
-      searchHandoff: searchHandoffContext || undefined,
-      mode: selectedAiMode,
-      aiMode: selectedAiMode,
-      attachments: buildAttachmentMetadata(images)
-    }
-  });
+  const clientMessageId = typeof metadata?.clientMessageId === "string"
+    ? metadata.clientMessageId.slice(0, 120)
+    : "";
+  let userMessage = findExistingClientMessage(conversation, clientMessageId);
+  if (!userMessage) {
+    await appendMessage(conversation, {
+      role: "user",
+      content: userMessageContent,
+      metadata: {
+        ...(metadata || {}),
+        ...(clientMessageId ? { clientMessageId } : {}),
+        inputText: message || "",
+        hiddenFromChat: hiddenSearchHandoff || undefined,
+        searchHandoff: searchHandoffContext || undefined,
+        mode: selectedAiMode,
+        aiMode: selectedAiMode,
+        attachments: buildAttachmentMetadata(images)
+      }
+    });
+    userMessage = conversation.messages.at(-1);
+  }
+  if (images.length && userMessage?._id) {
+    await linkResolvedChatImages(userId, images, conversation._id, userMessage._id);
+  }
 
   const context = await buildChatContext({
     userId,
@@ -667,18 +695,30 @@ export async function createStreamingChatReply({
   const userMessageContent = buildUserMessageContent(message, images, metadata);
   const selectedAiMode = normalizeResponseMode(metadata, mode || user?.preferences?.aiMode);
 
-  await appendMessage(conversation, {
-    role: "user",
-    content: userMessageContent,
-    metadata: {
-      ...(metadata || {}),
-      hiddenFromChat: hiddenSearchHandoff || undefined,
-      searchHandoff: searchHandoffContext || undefined,
-      mode: selectedAiMode,
-      aiMode: selectedAiMode,
-      attachments: buildAttachmentMetadata(images)
-    }
-  });
+  const clientMessageId = typeof metadata?.clientMessageId === "string"
+    ? metadata.clientMessageId.slice(0, 120)
+    : "";
+  let userMessage = findExistingClientMessage(conversation, clientMessageId);
+  if (!userMessage) {
+    await appendMessage(conversation, {
+      role: "user",
+      content: userMessageContent,
+      metadata: {
+        ...(metadata || {}),
+        ...(clientMessageId ? { clientMessageId } : {}),
+        inputText: message || "",
+        hiddenFromChat: hiddenSearchHandoff || undefined,
+        searchHandoff: searchHandoffContext || undefined,
+        mode: selectedAiMode,
+        aiMode: selectedAiMode,
+        attachments: buildAttachmentMetadata(images)
+      }
+    });
+    userMessage = conversation.messages.at(-1);
+  }
+  if (images.length && userMessage?._id) {
+    await linkResolvedChatImages(userId, images, conversation._id, userMessage._id);
+  }
 
   await onStart?.(toConversationMeta(conversation));
 
