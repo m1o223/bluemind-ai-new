@@ -351,6 +351,14 @@ function findExistingClientMessage(conversation, clientMessageId) {
   );
 }
 
+function findExistingAssistantMessage(conversation, clientMessageId) {
+  if (!clientMessageId) return null;
+
+  return conversation.messages.findLast((item) =>
+    item.role === "assistant" && item.metadata?.clientMessageId === clientMessageId
+  );
+}
+
 export function attachImagesToLatestUserMessage(messages, images, fallbackText) {
   if (!images.length) {
     return messages;
@@ -620,6 +628,10 @@ export async function createChatReply({ userId, conversationId, privateSpaceId, 
   if (images.length && userMessage?._id) {
     await linkResolvedChatImages(userId, images, conversation._id, userMessage._id);
   }
+  const existingAssistant = findExistingAssistantMessage(conversation, clientMessageId);
+  if (existingAssistant) {
+    return buildChatResponse(conversation, existingAssistant, existingAssistant.metadata || {}, {}, { replayed: true });
+  }
 
   const context = await buildChatContext({
     userId,
@@ -640,6 +652,7 @@ export async function createChatReply({ userId, conversationId, privateSpaceId, 
     content: aiResult.content,
     metadata: {
       ...aiResult.metadata,
+      ...(clientMessageId ? { clientMessageId } : {}),
       responseMode: responseMode.responseMode,
       aiMode: responseMode.aiMode,
       visionEnabled: responseMode.visionEnabled || undefined,
@@ -721,6 +734,19 @@ export async function createStreamingChatReply({
   }
 
   await onStart?.(toConversationMeta(conversation));
+  const existingAssistant = findExistingAssistantMessage(conversation, clientMessageId);
+  if (existingAssistant) {
+    await onResponseStart?.({
+      provider: existingAssistant.metadata?.provider,
+      model: existingAssistant.metadata?.model,
+      responseId: existingAssistant.metadata?.responseId,
+      status: "replayed"
+    });
+    if (existingAssistant.content) {
+      await onDelta?.({ token: existingAssistant.content, index: 0, sequenceNumber: 0 });
+    }
+    return buildChatResponse(conversation, existingAssistant, existingAssistant.metadata || {}, {}, { replayed: true });
+  }
 
   const context = await buildChatContext({
     userId,
@@ -746,6 +772,7 @@ export async function createStreamingChatReply({
     content: aiResult.content,
     metadata: {
       ...aiResult.metadata,
+      ...(clientMessageId ? { clientMessageId } : {}),
       responseMode: responseMode.responseMode,
       aiMode: responseMode.aiMode,
       visionEnabled: responseMode.visionEnabled || undefined,
