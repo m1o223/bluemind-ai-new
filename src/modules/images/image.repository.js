@@ -8,6 +8,14 @@ export function findImageById(imageId, userId) {
   return ImageAsset.findOne({ _id: imageId, userId }).select("+data");
 }
 
+export function findImageByClientMessage(userId, sha256, clientMessageId) {
+  return ImageAsset.findOne({
+    userId,
+    sha256,
+    "metadata.clientMessageId": clientMessageId
+  });
+}
+
 export function findImagesByIds(imageIds, userId) {
   return ImageAsset.find({
     _id: { $in: imageIds },

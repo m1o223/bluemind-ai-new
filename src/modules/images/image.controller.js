@@ -23,6 +23,8 @@ export const uploadImageBinary = asyncHandler(async (req, res) => {
   const originalName = Array.isArray(encodedName) ? encodedName[0] : encodedName;
   const width = Number(req.headers["x-image-width"]);
   const height = Number(req.headers["x-image-height"]);
+  const clientMessageHeader = req.headers["x-client-message-id"];
+  const clientMessageId = Array.isArray(clientMessageHeader) ? clientMessageHeader[0] : clientMessageHeader;
   let decodedName = "image";
 
   try {
@@ -42,7 +44,8 @@ export const uploadImageBinary = asyncHandler(async (req, res) => {
     conversationId: req.validated.query.conversationId,
     metadata: {
       ...(Number.isFinite(width) && width > 0 ? { width } : {}),
-      ...(Number.isFinite(height) && height > 0 ? { height } : {})
+      ...(Number.isFinite(height) && height > 0 ? { height } : {}),
+      ...(typeof clientMessageId === "string" && clientMessageId ? { clientMessageId: clientMessageId.slice(0, 120) } : {})
     }
   });
 
