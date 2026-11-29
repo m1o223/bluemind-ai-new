@@ -19,7 +19,17 @@ export const uploadImage = asyncHandler(async (req, res) => {
 
 export const uploadImageBinary = asyncHandler(async (req, res) => {
   const mimeType = (req.headers["content-type"] || "").split(";")[0].trim();
-  const originalName = req.headers["x-file-name"] || "image";
+  const encodedName = req.headers["x-file-name"] || "image";
+  const originalName = Array.isArray(encodedName) ? encodedName[0] : encodedName;
+  const width = Number(req.headers["x-image-width"]);
+  const height = Number(req.headers["x-image-height"]);
+  let decodedName = "image";
+
+  try {
+    decodedName = decodeURIComponent(originalName);
+  } catch {
+    decodedName = "image";
+  }
 
   if (!Buffer.isBuffer(req.body)) {
     throw new AppError("Binary image body is required", 400, "IMAGE_BINARY_BODY_REQUIRED");
@@ -28,8 +38,12 @@ export const uploadImageBinary = asyncHandler(async (req, res) => {
   const image = await uploadImageBuffer(req.user._id, {
     buffer: req.body,
     mimeType,
-    originalName: Array.isArray(originalName) ? originalName[0] : originalName,
-    conversationId: req.validated.query.conversationId
+    originalName: decodedName,
+    conversationId: req.validated.query.conversationId,
+    metadata: {
+      ...(Number.isFinite(width) && width > 0 ? { width } : {}),
+      ...(Number.isFinite(height) && height > 0 ? { height } : {})
+    }
   });
 
   req.log.info({ imageId: image.id, sizeBytes: image.sizeBytes }, "Binary image uploaded");
@@ -47,11 +61,11 @@ export const getImageMetadata = asyncHandler(async (req, res) => {
 });
 
 export const getImageBinary = asyncHandler(async (req, res) => {
-  const { image, absolutePath } = await getImageFile(req.user._id, req.validated.params.imageId);
+  const { image, buffer } = await getImageFile(req.user._id, req.validated.params.imageId);
 
   res.setHeader("Content-Type", image.mimeType);
   res.setHeader("Cache-Control", "private, max-age=3600");
-  res.sendFile(absolutePath);
+  res.send(buffer);
 });
 
 export const analyzeImageAsset = asyncHandler(async (req, res) => {

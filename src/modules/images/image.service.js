@@ -10,7 +10,6 @@ import { buildImageGenerationPrompt, IMAGE_ANALYSIS_PROMPT } from "./image.promp
 import {
   assetToDataUrl,
   decodeImagePayload,
-  getImageAbsolutePath,
   readImageBuffer,
   saveImageBuffer,
   validateImageBuffer
@@ -19,6 +18,7 @@ import {
   createImageAsset,
   findImageById,
   findImagesByIds,
+  linkImagesToMessage,
   listUserImages,
   saveImageAsset
 } from "./image.repository.js";
@@ -47,6 +47,8 @@ function mimeFromFormat(format) {
 }
 
 function toImageResponse(asset) {
+  const width = Number(asset.metadata?.width);
+  const height = Number(asset.metadata?.height);
   return {
     id: asset._id.toString(),
     kind: asset.kind,
@@ -61,6 +63,8 @@ function toImageResponse(asset) {
     prompt: asset.prompt,
     revisedPrompt: asset.revisedPrompt,
     analysis: asset.analysis,
+    ...(Number.isFinite(width) && width > 0 ? { width } : {}),
+    ...(Number.isFinite(height) && height > 0 ? { height } : {}),
     url: `/api/images/${asset._id}/file`,
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt
@@ -120,6 +124,7 @@ export async function uploadImageBuffer(userId, {
     extension: stored.extension,
     sizeBytes: stored.sizeBytes,
     sha256: stored.sha256,
+    data: stored.data,
     metadata: metadata || {}
   });
 
@@ -147,7 +152,7 @@ export async function getImageFile(userId, imageId) {
 
   return {
     image: toImageResponse(image),
-    absolutePath: getImageAbsolutePath(image.relativePath)
+    buffer: await readImageBuffer(image)
   };
 }
 
@@ -168,11 +173,22 @@ export async function resolveChatImages(userId, imageIds = []) {
     throw new AppError("One or more images were not found", 404, "IMAGE_NOT_FOUND");
   }
 
-  return Promise.all(images.map(async (asset) => ({
+  const orderedImages = imageIds.map((imageId) => images.find((asset) => asset._id.toString() === imageId));
+
+  return Promise.all(orderedImages.map(async (asset) => ({
     asset,
     response: toImageResponse(asset),
     dataUrl: await assetToDataUrl(asset)
   })));
+}
+
+export function linkResolvedChatImages(userId, images, conversationId, messageId) {
+  return linkImagesToMessage(
+    userId,
+    images.map(({ asset }) => asset._id),
+    conversationId,
+    messageId
+  );
 }
 
 async function saveImageAnalysisMemory(userId, asset) {
@@ -339,6 +355,7 @@ export async function generateImage(userId, payload) {
       extension: stored.extension,
       sizeBytes: stored.sizeBytes,
       sha256: stored.sha256,
+      data: stored.data,
       prompt: payload.prompt,
       revisedPrompt: image.revised_prompt || "",
       metadata: {

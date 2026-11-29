@@ -5,13 +5,27 @@ export function createImageAsset(asset) {
 }
 
 export function findImageById(imageId, userId) {
-  return ImageAsset.findOne({ _id: imageId, userId });
+  return ImageAsset.findOne({ _id: imageId, userId }).select("+data");
 }
 
 export function findImagesByIds(imageIds, userId) {
   return ImageAsset.find({
     _id: { $in: imageIds },
     userId
+  }).select("+data");
+}
+
+export function linkImagesToMessage(userId, imageIds, conversationId, messageId) {
+  if (!imageIds.length) return Promise.resolve({ modifiedCount: 0 });
+
+  return ImageAsset.updateMany({
+    _id: { $in: imageIds },
+    userId
+  }, {
+    $set: {
+      conversationId,
+      "metadata.messageId": messageId.toString()
+    }
   });
 }
 
