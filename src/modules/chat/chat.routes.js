@@ -15,6 +15,7 @@ import {
   moveConversation,
   sendChatMessage,
   createVoiceSpeech,
+  createVoiceTranscriptionSession,
   transcribeVoiceMessage,
   streamHiddenChatMessage,
   streamChatMessage,
@@ -28,7 +29,8 @@ import {
   listConversationsSchema,
   moveConversationSchema,
   renameConversationSchema,
-  searchConversationsSchema
+  searchConversationsSchema,
+  voiceTranscriptionSessionSchema
 } from "./chat.validation.js";
 
 const router = Router();
@@ -52,6 +54,7 @@ router.post("/", requireAuth, logChatRequest, validate(chatMessageSchema), sendC
 router.post("/stream", requireAuth, logChatRequest, validate(chatMessageSchema), streamChatMessage);
 router.post("/hidden/stream", requireAuth, logChatRequest, validate(chatMessageSchema), streamHiddenChatMessage);
 router.post("/voice/transcribe", requireAuth, express.raw({ type: "audio/*", limit: "12mb" }), transcribeVoiceMessage);
+router.post("/voice/session", requireAuth, validate(voiceTranscriptionSessionSchema), createVoiceTranscriptionSession);
 router.post("/voice/speech", requireAuth, createVoiceSpeech);
 router.get("/conversations", requireAuth, validate(listConversationsSchema), listConversations);
 router.get("/conversations/search", requireAuth, validate(searchConversationsSchema), searchConversations);

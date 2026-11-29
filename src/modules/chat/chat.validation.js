@@ -56,6 +56,14 @@ export const chatMessageSchema = z.object({
   query: z.object({})
 });
 
+export const voiceTranscriptionSessionSchema = z.object({
+  body: z.object({
+    locale: z.enum(["en", "sv", "ar"]).default("en")
+  }).strict(),
+  params: z.object({}),
+  query: z.object({})
+});
+
 export const listConversationsSchema = z.object({
   body: z.object({}),
   params: z.object({}),

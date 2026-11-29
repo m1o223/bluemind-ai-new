@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { toFile } from "openai";
 
 import { env } from "../../config/env.js";
@@ -15,6 +16,28 @@ const SUPPORTED_AUDIO_TYPES = new Set([
   "audio/ogg",
   "audio/ogg;codecs=opus",
 ]);
+
+const voiceSessionWindows = new Map();
+
+function voiceLanguage(locale) {
+  return locale === "ar" ? "ar" : locale === "sv" ? "sv" : "en";
+}
+
+function allowRealtimeSession(userId) {
+  const key = String(userId || "");
+  const now = Date.now();
+  const windowStart = now - env.VOICE_SESSION_WINDOW_MS;
+  const recent = (voiceSessionWindows.get(key) || []).filter((timestamp) => timestamp > windowStart);
+  if (recent.length >= env.VOICE_SESSION_MAX_PER_WINDOW) {
+    throw new AppError("Voice session limit reached", 429, "VOICE_SESSION_RATE_LIMITED");
+  }
+  recent.push(now);
+  voiceSessionWindows.set(key, recent);
+}
+
+function safetyIdentifier(userId) {
+  return createHash("sha256").update(String(userId || "")).digest("hex");
+}
 
 function isM4AAudioContainer(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
@@ -59,6 +82,47 @@ function toVoiceProviderError(error, fallbackMessage, code) {
   }
 
   return new AppError(fallbackMessage, 502, code, details);
+}
+
+export async function createVoiceTranscriptionSession({ userId, locale }) {
+  allowRealtimeSession(userId);
+
+  try {
+    const session = await openai.beta.realtime.transcriptionSessions.create({
+      client_secret: {
+        expires_at: {
+          anchor: "created_at",
+          seconds: 120
+        }
+      },
+      input_audio_format: "pcm16",
+      input_audio_transcription: {
+        model: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+        language: voiceLanguage(locale)
+      },
+      modalities: ["text"],
+      turn_detection: null
+    }, {
+      headers: {
+        "OpenAI-Safety-Identifier": safetyIdentifier(userId)
+      }
+    });
+
+    const value = session?.client_secret?.value;
+    const expiresAt = session?.client_secret?.expires_at;
+    if (typeof value !== "string" || !value || typeof expiresAt !== "number") {
+      throw new AppError("Voice session was not created", 502, "VOICE_SESSION_INVALID");
+    }
+
+    return {
+      token: value,
+      expiresAt,
+      language: voiceLanguage(locale),
+      model: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL
+    };
+  } catch (error) {
+    throw toVoiceProviderError(error, "Voice session could not be created", "VOICE_SESSION_FAILED");
+  }
 }
 
 export async function transcribeAudio({ buffer, contentType }) {
