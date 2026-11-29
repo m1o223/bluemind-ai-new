@@ -48,4 +48,12 @@ if (reminderBefore.status !== 0) {
   process.exit(reminderBefore.status || 1);
 }
 
+const voiceDictation = spawnSync(process.execPath, ["scripts/verify-voice-dictation.js"], {
+  stdio: "inherit",
+});
+
+if (voiceDictation.status !== 0) {
+  process.exit(voiceDictation.status || 1);
+}
+
 console.log(`Checked ${files.length} backend files.`);

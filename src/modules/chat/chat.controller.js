@@ -19,7 +19,7 @@ import {
   moveChatConversation,
   searchChatConversations
 } from "./chat.service.js";
-import { synthesizeSpeech, transcribeAudio } from "./voice.service.js";
+import { createVoiceTranscriptionSession as createVoiceTranscriptionSessionService, synthesizeSpeech, transcribeAudio } from "./voice.service.js";
 
 export const sendChatMessage = asyncHandler(async (req, res) => {
   const result = await createChatReply({
@@ -34,6 +34,15 @@ export const transcribeVoiceMessage = asyncHandler(async (req, res) => {
   const result = await transcribeAudio({
     buffer: req.body,
     contentType: req.headers["content-type"]
+  });
+
+  sendResponse(res, 200, result);
+});
+
+export const createVoiceTranscriptionSession = asyncHandler(async (req, res) => {
+  const result = await createVoiceTranscriptionSessionService({
+    userId: req.user._id,
+    locale: req.validated.body.locale
   });
 
   sendResponse(res, 200, result);
