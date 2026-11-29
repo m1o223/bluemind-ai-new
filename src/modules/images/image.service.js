@@ -16,6 +16,7 @@ import {
 } from "./image-storage.service.js";
 import {
   createImageAsset,
+  findImageByClientMessage,
   findImageById,
   findImagesByIds,
   linkImagesToMessage,
@@ -112,6 +113,13 @@ export async function uploadImageBuffer(userId, {
     originalName,
     kind: "upload"
   });
+  const clientMessageId = typeof metadata?.clientMessageId === "string"
+    ? metadata.clientMessageId.slice(0, 120)
+    : "";
+  if (clientMessageId) {
+    const existing = await findImageByClientMessage(userId, stored.sha256, clientMessageId);
+    if (existing) return toImageResponse(existing);
+  }
   const asset = await createImageAsset({
     userId,
     conversationId: conversationObjectId,
