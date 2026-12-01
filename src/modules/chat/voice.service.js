@@ -88,29 +88,45 @@ export async function createVoiceTranscriptionSession({ userId, locale }) {
   allowRealtimeSession(userId);
 
   try {
-    const session = await openai.beta.realtime.transcriptionSessions.create({
-      client_secret: {
-        expires_at: {
-          anchor: "created_at",
-          seconds: 120
-        }
-      },
-      input_audio_format: "pcm16",
-      input_audio_transcription: {
-        model: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
-        language: voiceLanguage(locale)
-      },
-      modalities: ["text"],
-      turn_detection: null
-    }, {
+    // Browser transcription uses the short-lived client secret endpoint.
+    // The older transcriptionSessions endpoint returns 404 from the current API.
+    const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+      method: "POST",
       headers: {
+        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json",
         "OpenAI-Safety-Identifier": safetyIdentifier(userId)
-      }
+      },
+      body: JSON.stringify({
+        session: {
+          type: "transcription",
+          audio: {
+            input: {
+              transcription: {
+                model: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL
+              }
+            }
+          }
+        }
+      })
     });
 
-    const value = session?.client_secret?.value;
-    const expiresAt = session?.client_secret?.expires_at;
-    if (typeof value !== "string" || !value || typeof expiresAt !== "number") {
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const providerError = payload?.error;
+      const error = new Error(typeof providerError?.message === "string" ? providerError.message : "Voice provider request failed");
+      error.status = response.status;
+      error.code = providerError?.code;
+      error.type = providerError?.type;
+      throw error;
+    }
+
+    const value = payload?.value;
+    const expiresAt = payload?.expires_at;
+    const session = payload?.session;
+    const sessionModel = session?.audio?.input?.transcription?.model;
+    if (typeof value !== "string" || !value || typeof expiresAt !== "number"
+      || session?.type !== "transcription" || sessionModel !== env.OPENAI_REALTIME_TRANSCRIPTION_MODEL) {
       throw new AppError("Voice session was not created", 502, "VOICE_SESSION_INVALID");
     }
 
@@ -118,7 +134,7 @@ export async function createVoiceTranscriptionSession({ userId, locale }) {
       token: value,
       expiresAt,
       language: voiceLanguage(locale),
-      model: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL
+      model: sessionModel
     };
   } catch (error) {
     throw toVoiceProviderError(error, "Voice session could not be created", "VOICE_SESSION_FAILED");
