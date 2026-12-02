@@ -1,4 +1,5 @@
 import { generateJson, generateReply, streamReply } from "../ai/ai.service.js";
+import { companyKnowledgeInstruction } from "../ai/company-knowledge.js";
 import { analyzeImagesForMemory, linkResolvedChatImages, resolveChatImages } from "../images/image.service.js";
 import { buildChatContext } from "../memory/context-builder.service.js";
 import { processConversationMemory } from "../memory/memory-intelligence.service.js";
@@ -548,7 +549,7 @@ export function buildResponseModeOptions(metadata, mode, { forceVision = false }
   const model = forceVision ? env.OPENAI_VISION_MODEL : config.model();
   const aiOptions = {
     model,
-    temperature: config.temperature,
+    temperature: metadata?.client === "bluemindwebservice.com" ? 0.2 : config.temperature,
     max_output_tokens: config.maxOutputTokens
   };
 
@@ -567,7 +568,7 @@ export function buildResponseModeOptions(metadata, mode, { forceVision = false }
   };
 }
 
-function applyChatModeInstruction(messages, metadata, responseModeName, extraInstructions = []) {
+async function applyChatModeInstruction(messages, metadata, responseModeName, extraInstructions = []) {
   const chatMode = metadata?.chatMode;
   const responseMode = buildResponseModeOptions(metadata, responseModeName);
   const instructions = [
@@ -579,7 +580,8 @@ function applyChatModeInstruction(messages, metadata, responseModeName, extraIns
       "Infer the output language from the user's request unless they explicitly request another language."
     ].filter(Boolean).join("\n") : "",
     metadata?.scheduleAssistant ? SCHEDULE_ASSISTANT_INSTRUCTION : "",
-    ...extraInstructions
+    ...extraInstructions,
+    await companyKnowledgeInstruction(metadata)
   ].filter(Boolean);
 
   if (!instructions.length) {
@@ -645,7 +647,7 @@ export async function createChatReply({ userId, conversationId, privateSpaceId, 
     ? buildWritingProfileContext(await getWritingProfile(userId))
     : "";
   const responseMode = buildResponseModeOptions(metadata, selectedAiMode, { forceVision: images.length > 0 });
-  const aiResult = await generateReply(applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), responseMode.aiOptions);
+  const aiResult = await generateReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), responseMode.aiOptions);
 
   await appendMessage(conversation, {
     role: "assistant",
@@ -760,7 +762,7 @@ export async function createStreamingChatReply({
     ? buildWritingProfileContext(await getWritingProfile(userId))
     : "";
   const responseMode = buildResponseModeOptions(metadata, selectedAiMode, { forceVision: images.length > 0 });
-  const aiResult = await streamReply(applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), {
+  const aiResult = await streamReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), {
     aiOptions: responseMode.aiOptions,
     signal,
     onDelta,
@@ -897,7 +899,7 @@ export async function regenerateChatMessage({
     "",
     `Selected answer:\n${targetMessage.content}`
   ].join("\n");
-  const aiResult = await streamReply(applyChatModeInstruction(
+  const aiResult = await streamReply(await applyChatModeInstruction(
     context.messages,
     actionMetadata,
     selectedAiMode,
@@ -958,7 +960,7 @@ export async function createHiddenStreamingChatReply({
     content: userMessageContent
   }];
   const aiInput = attachImagesToLatestUserMessage(baseMessages, images, userMessageContent);
-  const aiResult = await streamReply(applyChatModeInstruction(aiInput, {
+  const aiResult = await streamReply(await applyChatModeInstruction(aiInput, {
     ...(metadata || {}),
     chatMode: metadata?.chatMode || "hidden"
   }, selectedAiMode), {
