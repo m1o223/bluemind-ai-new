@@ -598,9 +598,9 @@ async function applyChatModeInstruction(messages, metadata, responseModeName, ex
 }
 
 export async function createChatReply({ userId, conversationId, privateSpaceId, projectId, message, imageIds = [], metadata, mode }) {
-  const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
-  // Fetch current public facts while preparing the authorized conversation.
+  // Public facts can load during the conversation lookup; private access still awaits authorization.
   const knowledge = companyKnowledgeInstruction(metadata);
+  const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
   const user = await findUserById(userId);
   const images = await resolveChatImages(userId, imageIds);
   const searchHandoffContext = getSearchHandoffContext(metadata);
@@ -704,8 +704,8 @@ export async function createStreamingChatReply({
   onDelta,
   onResponseStart
 }) {
-  const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
   const knowledge = companyKnowledgeInstruction(metadata);
+  const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
   const user = await findUserById(userId);
   const images = await resolveChatImages(userId, imageIds);
   const searchHandoffContext = getSearchHandoffContext(metadata);
