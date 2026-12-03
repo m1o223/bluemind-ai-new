@@ -60,7 +60,7 @@ for (const available of [true, false]) test(`conversation guidance preserves pla
     if (!available) throw Error("offline");
     return Response.json(fixture());
   } });
-  for (const phrase of ["one or two", "latest correction", "draft requirements summary", "Approval here does NOT submit", "mailto:contact@bluemindwebservice.com", "no verified telephone", "current verified catalogue", "never factual or safety rules"]) assert.ok(instruction.includes(phrase), phrase);
+  for (const phrase of ["one or two", "latest correction", "draft requirements summary", "Approval here does NOT submit", "Draft only; I cannot send", "3-5 sentences", "mailto:contact@bluemindwebservice.com", "no verified telephone", "current verified catalogue", "never factual or safety rules"]) assert.ok(instruction.includes(phrase), phrase);
   assert.ok(instruction.includes("https://bluemindwebservice.com/quote"));
   assert.ok(instruction.includes("https://bluemindwebservice.com/care"));
 });
