@@ -54,3 +54,13 @@ test("refreshes the catalogue on every turn, including previously existing conve
   const next = await companyKnowledgeInstruction(metadata, { now, fetcher });
   assert.notEqual(first, next); assert.equal(calls, 2);
 });
+
+for (const available of [true, false]) test(`conversation guidance preserves planning and contact boundaries (catalogue=${available})`, async () => {
+  const instruction = await companyKnowledgeInstruction(metadata, { now, fetcher: async () => {
+    if (!available) throw Error("offline");
+    return Response.json(fixture());
+  } });
+  for (const phrase of ["one or two", "latest correction", "draft requirements summary", "Approval here does NOT submit", "mailto:contact@bluemindwebservice.com", "no verified telephone", "current verified catalogue", "never factual or safety rules"]) assert.ok(instruction.includes(phrase), phrase);
+  assert.ok(instruction.includes("https://bluemindwebservice.com/quote"));
+  assert.ok(instruction.includes("https://bluemindwebservice.com/care"));
+});

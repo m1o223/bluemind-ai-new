@@ -568,7 +568,7 @@ export function buildResponseModeOptions(metadata, mode, { forceVision = false }
   };
 }
 
-async function applyChatModeInstruction(messages, metadata, responseModeName, extraInstructions = []) {
+async function applyChatModeInstruction(messages, metadata, responseModeName, extraInstructions = [], knowledge = companyKnowledgeInstruction(metadata)) {
   const chatMode = metadata?.chatMode;
   const responseMode = buildResponseModeOptions(metadata, responseModeName);
   const instructions = [
@@ -581,7 +581,7 @@ async function applyChatModeInstruction(messages, metadata, responseModeName, ex
     ].filter(Boolean).join("\n") : "",
     metadata?.scheduleAssistant ? SCHEDULE_ASSISTANT_INSTRUCTION : "",
     ...extraInstructions,
-    await companyKnowledgeInstruction(metadata)
+    await knowledge
   ].filter(Boolean);
 
   if (!instructions.length) {
@@ -599,6 +599,8 @@ async function applyChatModeInstruction(messages, metadata, responseModeName, ex
 
 export async function createChatReply({ userId, conversationId, privateSpaceId, projectId, message, imageIds = [], metadata, mode }) {
   const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
+  // Fetch current public facts while preparing the authorized conversation.
+  const knowledge = companyKnowledgeInstruction(metadata);
   const user = await findUserById(userId);
   const images = await resolveChatImages(userId, imageIds);
   const searchHandoffContext = getSearchHandoffContext(metadata);
@@ -647,7 +649,7 @@ export async function createChatReply({ userId, conversationId, privateSpaceId, 
     ? buildWritingProfileContext(await getWritingProfile(userId))
     : "";
   const responseMode = buildResponseModeOptions(metadata, selectedAiMode, { forceVision: images.length > 0 });
-  const aiResult = await generateReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), responseMode.aiOptions);
+  const aiResult = await generateReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext], knowledge), responseMode.aiOptions);
 
   await appendMessage(conversation, {
     role: "assistant",
@@ -703,6 +705,7 @@ export async function createStreamingChatReply({
   onResponseStart
 }) {
   const conversation = await getOrCreateConversation({ userId, conversationId, privateSpaceId, projectId });
+  const knowledge = companyKnowledgeInstruction(metadata);
   const user = await findUserById(userId);
   const images = await resolveChatImages(userId, imageIds);
   const searchHandoffContext = getSearchHandoffContext(metadata);
@@ -762,7 +765,7 @@ export async function createStreamingChatReply({
     ? buildWritingProfileContext(await getWritingProfile(userId))
     : "";
   const responseMode = buildResponseModeOptions(metadata, selectedAiMode, { forceVision: images.length > 0 });
-  const aiResult = await streamReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext]), {
+  const aiResult = await streamReply(await applyChatModeInstruction(aiInput, metadata, selectedAiMode, [writingProfileContext], knowledge), {
     aiOptions: responseMode.aiOptions,
     signal,
     onDelta,
@@ -871,6 +874,7 @@ export async function regenerateChatMessage({
     chatAction: option === "retry" ? "retry" : "improve_answer",
     improvementOption: option !== "retry" ? option : undefined
   };
+  const knowledge = companyKnowledgeInstruction(actionMetadata);
   const contextConversation = {
     ...conversation.toObject(),
     messages: conversation.messages.slice(0, assistantIndex),
@@ -903,7 +907,8 @@ export async function regenerateChatMessage({
     context.messages,
     actionMetadata,
     selectedAiMode,
-    [writingProfileContext, improvementInstruction].filter(Boolean)
+    [writingProfileContext, improvementInstruction].filter(Boolean),
+    knowledge
   ), {
     aiOptions: responseMode.aiOptions,
     signal,

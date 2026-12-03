@@ -232,6 +232,8 @@ export async function generateJson({ instructions, input, schema, name, temperat
 
 export async function streamReply(messages, { signal, onDelta, onResponseStart, aiOptions } = {}) {
   let content = "";
+  const startedAt = performance.now();
+  let firstDeltaMs;
   let responseMetadata;
   let tokenIndex = 0;
   const request = buildRequest(messages, {
@@ -257,6 +259,7 @@ export async function streamReply(messages, { signal, onDelta, onResponseStart, 
       }
 
       if (event.type === "response.output_text.delta" && event.delta) {
+        if (firstDeltaMs === undefined) firstDeltaMs = Math.round(performance.now() - startedAt);
         content += event.delta;
         tokenIndex += 1;
 
@@ -294,7 +297,9 @@ export async function streamReply(messages, { signal, onDelta, onResponseStart, 
       ...diagnostics,
       response: responseMetadata,
       outputChars: content.length,
-      tokensReceived: tokenIndex
+      tokensReceived: tokenIndex,
+      firstDeltaMs,
+      durationMs: Math.round(performance.now() - startedAt)
     }, "OpenAI stream request completed");
 
     return {
