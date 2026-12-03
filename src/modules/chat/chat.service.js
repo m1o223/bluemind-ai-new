@@ -1,5 +1,6 @@
 import { generateJson, generateReply, streamReply } from "../ai/ai.service.js";
 import { companyKnowledgeInstruction } from "../ai/company-knowledge.js";
+import { WEB_SERVICE_SYSTEM_PROMPT } from "../ai/ai.prompt.js";
 import { analyzeImagesForMemory, linkResolvedChatImages, resolveChatImages } from "../images/image.service.js";
 import { buildChatContext } from "../memory/context-builder.service.js";
 import { processConversationMemory } from "../memory/memory-intelligence.service.js";
@@ -550,7 +551,8 @@ export function buildResponseModeOptions(metadata, mode, { forceVision = false }
   const aiOptions = {
     model,
     temperature: metadata?.client === "bluemindwebservice.com" ? 0.2 : config.temperature,
-    max_output_tokens: config.maxOutputTokens
+    max_output_tokens: config.maxOutputTokens,
+    ...(metadata?.client === "bluemindwebservice.com" ? { instructions: WEB_SERVICE_SYSTEM_PROMPT } : {})
   };
 
   if (supportsReasoningEffort(model)) {
