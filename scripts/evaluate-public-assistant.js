@@ -94,9 +94,10 @@ try {
       const rawFormatting = /```|<\/?(?:p|div|a|ul)\b/.test(answer);
       const tooManyQuestions = item.id === "discovery" && (answer.match(/[?؟]/g) || []).length > 2;
       const labels = [...answer.matchAll(/\[([^\]]+)\]\([^)]+\)/g)].map(match => match[1]);
+      const urlLabel = labels.some(label => /^https?:\/\//i.test(label));
       const wrongLinkLanguage = item.id === "link-only" && (locale === "ar" ? !labels.some(label => /[\u0600-\u06ff]/.test(label)) : locale === "sv" ? !labels.some(label => /paket|priser/i.test(label)) : !labels.some(label => /packages|pricing/i.test(label)));
-      if (!answer.trim() || missing.length || tooLong || rawFormatting || tooManyQuestions || wrongLinkLanguage) failures++;
-      const result = { locale, id: item.id, question: item[locale], answer, missing, words, tooLong, rawFormatting, tooManyQuestions, wrongLinkLanguage, firstDeltaMs, durationMs: Math.round(performance.now() - start), deltas };
+      if (!answer.trim() || missing.length || tooLong || rawFormatting || tooManyQuestions || wrongLinkLanguage || urlLabel) failures++;
+      const result = { locale, id: item.id, question: item[locale], answer, missing, words, tooLong, rawFormatting, tooManyQuestions, wrongLinkLanguage, urlLabel, firstDeltaMs, durationMs: Math.round(performance.now() - start), deltas };
       results.push(result);
       console.log(JSON.stringify(result));
     }
